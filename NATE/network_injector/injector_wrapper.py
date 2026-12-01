@@ -30,6 +30,10 @@ class InjectorHandler:
     def is_injecting(self) -> bool:
         return self._injector.is_busy()
 
+    def get_last_injection_result(self):
+        """Return the actual result of the most recently completed injection."""
+        return self._injector.get_last_injection_result()
+
     def targeted_inject(self, current_inject_strategy: InjectStrategy) -> bool:
         return self._injector.inject(current_inject_strategy)
 
