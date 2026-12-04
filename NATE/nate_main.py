@@ -14,7 +14,7 @@ from NATE.android_testing_utils.log import my_logger
 
 
 class NATE_MAIN:
-    def __init__(self, device_id: str, package_name: str, use_pure_random: bool = False, auto_action: bool = False, netflow_strategy = NetFlowStrategy.mAppUidStatsMap):
+    def __init__(self, device_id: str, package_name: str, use_pure_random: bool = False, auto_action: bool = False, netflow_strategy = NetFlowStrategy.AUTO):
         self._device_id = device_id
         self._package_name = package_name
         self._use_pure_random = use_pure_random

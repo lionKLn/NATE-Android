@@ -16,7 +16,7 @@ from NATE.android_testing_utils.log import my_logger
 
 
 class NetworkMonitor:
-    def __init__(self, device_id: str, package_name: str, interval: int = 0.98, tag = "", netflow_strategy = NetFlowStrategy.mAppUidStatsMap):
+    def __init__(self, device_id: str, package_name: str, interval: int = 0.98, tag = "", netflow_strategy = NetFlowStrategy.AUTO):
         self._device_id = device_id
         self._package_name = package_name
         self._interval = interval
@@ -25,12 +25,17 @@ class NetworkMonitor:
 
         self._app_uids = None
         self.__get_app_uids()
-        if self._app_uids is None:
+        if not self._app_uids:
             my_logger.auto_hint(my_logger.LogLevel.WARNING, self, True, f"Failed to get app UIDs for {self._package_name} on {self._device_id}, trying again...")
             self.__get_app_uids()
-        if self._app_uids is None:
+        if not self._app_uids:
             my_logger.auto_hint(my_logger.LogLevel.ERROR, self, True, f"Failed to get app UIDs for {self._package_name} on {self._device_id}")
             raise RuntimeError(f"Failed to get app UIDs for {self._package_name} on {self._device_id}")
+
+        if self._netflow_strategy == NetFlowStrategy.AUTO:
+            self._netflow_strategy = GetCurrentNetworkStats.detect_strategy(
+                self._app_uids, self._device_id
+            )
 
         self._cumulative_network_flow_buffer: List[NetFlowItem] = []
         self._step_network_flow_buffer: List[NetFlowItem] = []

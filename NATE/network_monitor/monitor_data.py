@@ -17,13 +17,127 @@ class NetFlowItem(NamedTuple):
 
 
 class NetFlowStrategy(Enum):
+    AUTO = "AUTO"
     mAppUidStatsMap = "mAppUidStatsMap"
     xt_qtaguid = "xt_qtaguid"
 
 
 class GetCurrentNetworkStats:
     @classmethod
+    def detect_strategy(cls, app_uids, device_id: str) -> NetFlowStrategy:
+        """Select the first supported strategy for the target app and device."""
+        if cls.probe_mAppUidStatsMap(app_uids, device_id):
+            strategy = NetFlowStrategy.mAppUidStatsMap
+        elif cls.probe_xt_qtaguid(app_uids, device_id):
+            strategy = NetFlowStrategy.xt_qtaguid
+        else:
+            raise RuntimeError(
+                "No supported network statistics strategy found for "
+                f"device {device_id}, app UIDs: {app_uids}"
+            )
+
+        my_logger.auto_hint(
+            my_logger.LogLevel.INFO,
+            cls,
+            True,
+            f"Automatically selected netflow strategy: {strategy.value}",
+        )
+        return strategy
+
+    @classmethod
+    def probe_mAppUidStatsMap(cls, app_uids, device_id: str) -> bool:
+        try:
+            result = subprocess.run(
+                ["adb", "-s", device_id, "shell", "dumpsys", "netstats"],
+                capture_output=True,
+                text=True,
+            )
+        except OSError as error:
+            my_logger.auto_hint(
+                my_logger.LogLevel.WARNING,
+                cls,
+                True,
+                f"mAppUidStatsMap probe failed to execute: {error}",
+            )
+            return False
+
+        if result.returncode != 0:
+            my_logger.auto_hint(
+                my_logger.LogLevel.WARNING,
+                cls,
+                True,
+                "mAppUidStatsMap probe failed: "
+                f"returncode={result.returncode}, stderr={result.stderr.strip()!r}",
+            )
+            return False
+
+        for uid in app_uids:
+            if re.search(rf"\b{re.escape(str(uid))}\s+\d+\s+\d+\s+\d+\s+\d+\b", result.stdout):
+                return True
+
+        my_logger.auto_hint(
+            my_logger.LogLevel.WARNING,
+            cls,
+            True,
+            f"mAppUidStatsMap probe found no parsable rows for UIDs: {app_uids}",
+        )
+        return False
+
+    @classmethod
+    def probe_xt_qtaguid(cls, app_uids, device_id: str) -> bool:
+        try:
+            result = subprocess.run(
+                [
+                    "adb", "-s", device_id, "shell", "cat",
+                    "/proc/net/xt_qtaguid/stats",
+                ],
+                capture_output=True,
+                text=True,
+            )
+        except OSError as error:
+            my_logger.auto_hint(
+                my_logger.LogLevel.WARNING,
+                cls,
+                True,
+                f"xt_qtaguid probe failed to execute: {error}",
+            )
+            return False
+
+        if result.returncode != 0:
+            my_logger.auto_hint(
+                my_logger.LogLevel.WARNING,
+                cls,
+                True,
+                "xt_qtaguid probe failed: "
+                f"returncode={result.returncode}, stderr={result.stderr.strip()!r}",
+            )
+            return False
+
+        target_uids = {str(uid) for uid in app_uids}
+        for line in result.stdout.splitlines():
+            parts = line.split()
+            if len(parts) < 8 or parts[3] not in target_uids:
+                continue
+            try:
+                int(parts[5])
+                int(parts[7])
+                return True
+            except ValueError:
+                continue
+
+        my_logger.auto_hint(
+            my_logger.LogLevel.WARNING,
+            cls,
+            True,
+            f"xt_qtaguid probe found no parsable rows for UIDs: {app_uids}",
+        )
+        return False
+
+    @classmethod
     def get_current_network_stats(cls, netflow_strategy: NetFlowStrategy, app_uids, device_id: str):
+        if netflow_strategy == NetFlowStrategy.AUTO:
+            netflow_strategy = cls.detect_strategy(app_uids, device_id)
+
         func_map = {
             NetFlowStrategy.mAppUidStatsMap: cls.__get_current_network_stats_by_mAppUidStatsMap,
             NetFlowStrategy.xt_qtaguid: cls.__get_current_network_stats_by_xt_qtaguid,

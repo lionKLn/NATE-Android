@@ -234,8 +234,11 @@ Before the test starts, initialize a `NATE_MAIN` instance from `NATE/nate_main.p
 + **use_pure_random**: To randomly inject network events without guidance, enable this option
 + **auto_action:** Whether the number of actions in each state is known when testing; if not, enable this option
 + **netflow_strategy**: As the network-related APIs in different Android Versions are different, we need different strategies. Currently, we have implemented:
+    - `NetFlowStrategy.AUTO` Automatically probes the available strategies in priority order
     - `NetFlowStrategy.mAppUidStatsMap` Tested on Android 14 Emulators
     - `NetFlowStrategy.xt_qtaguid` Tested on Android 9 Emulators
+
+If `netflow_strategy` is omitted, NATE uses `NetFlowStrategy.AUTO`. It first probes `mAppUidStatsMap`, then falls back to `xt_qtaguid`. An explicitly supplied strategy skips automatic probing.
 
 _**<u>NOTING!!!  Before starting NATE, it is suggested to try the network monitoring adb commands on your target Android Version in advance. You may need to implement yours for your Android Version.</u>**_
 
